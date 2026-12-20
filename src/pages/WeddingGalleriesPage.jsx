@@ -4,7 +4,7 @@ import GalleryCardGrid from '../components/presentational/GalleryCardGrid'
 
 const WeddingGalleriesPage = () => {
   const { t, i18n } = useTranslation()
-  const { galleries, loading, error } = useVisibleGalleries()
+  const { galleries, loading, error } = useVisibleGalleries(true)
   const weddingGalleries = galleries.filter(g => g.type === 'wedding')
 
   return (

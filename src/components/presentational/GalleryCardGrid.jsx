@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import pb from '../../utils/pocketbase'
+import { previewUrl, gridPreview, publicFallback } from '../../utils/galleryPreviews'
 import LoadingSpinner from '../LoadingSpinner'
 import AccessibleDialog from '../AccessibleDialog'
 import { galleryPhotoAlt } from '../../utils/imageAlt'
@@ -123,7 +124,9 @@ const GalleryCardGrid = ({ galleries, loading, labels = {}, columns = 3 }) => {
             >
               {cover ? (
                 <img
-                  src={pb.files.getURL(cover, cover.image, { thumb: '600x800' })}
+                  src={previewUrl(pb, cover, '600x800')}
+                  onError={publicFallback(pb, cover, '600x800')}
+                  loading="lazy" decoding="async"
                   alt={gallery.name}
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 group-focus-visible:scale-105"
                 />
@@ -239,9 +242,8 @@ const GalleryCardGrid = ({ galleries, loading, labels = {}, columns = 3 }) => {
                             onClick={() => setLightboxIndex(globalIndex)}
                           >
                             <img
-                              src={pb.files.getURL(picture, picture.image, {
-                                thumb: '0x800',
-                              })}
+                              {...gridPreview(pb, picture)}
+                              onError={publicFallback(pb, picture)}
                               alt={galleryPhotoAlt(picture, openGallery.name, globalIndex, i18n.language)}
                               className="w-full h-auto block transition-opacity duration-300 hover:opacity-90"
                               loading="lazy"
@@ -270,9 +272,8 @@ const GalleryCardGrid = ({ galleries, loading, labels = {}, columns = 3 }) => {
                     onClick={() => setLightboxIndex(index)}
                   >
                     <img
-                      src={pb.files.getURL(picture, picture.image, {
-                        thumb: '0x800',
-                      })}
+                      {...gridPreview(pb, picture)}
+                      onError={publicFallback(pb, picture)}
                       alt={galleryPhotoAlt(picture, openGallery.name, index, i18n.language)}
                       className="w-full aspect-square object-cover block transition-opacity duration-300 hover:opacity-90"
                       loading="lazy"
@@ -310,10 +311,8 @@ const GalleryCardGrid = ({ galleries, loading, labels = {}, columns = 3 }) => {
           )}
 
           <img
-            src={pb.files.getURL(
-              openGallery.pictures[lightboxIndex],
-              openGallery.pictures[lightboxIndex].image
-            )}
+            src={previewUrl(pb, openGallery.pictures[lightboxIndex], '2048x0')}
+            onError={publicFallback(pb, openGallery.pictures[lightboxIndex], '2048x0')}
             alt={galleryPhotoAlt(openGallery.pictures[lightboxIndex], openGallery.name, lightboxIndex, i18n.language)}
             className="max-h-[85vh] max-w-[88vw] object-contain select-none shadow-2xl"
             onClick={(e) => e.stopPropagation()}

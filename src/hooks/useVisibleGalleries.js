@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import pb from '../utils/pocketbase'
 
-export function useVisibleGalleries() {
+export function useVisibleGalleries(weddings) {
   const [galleries, setGalleries] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -10,7 +10,7 @@ export function useVisibleGalleries() {
     const fetchGalleries = async () => {
       try {
         const records = await pb.collection('galleries').getFullList({
-          filter: 'isVisible = true',
+          filter: weddings ? 'isVisible = true && type = "wedding"' : 'isVisible = true && type != "wedding"',
           fields: 'id,name,slug,type,coverId,isVisible',
           sort: '-created'
         })
@@ -35,7 +35,7 @@ export function useVisibleGalleries() {
     }
 
     fetchGalleries()
-  }, [])
+  }, [weddings])
 
   return { galleries, loading, error }
 }

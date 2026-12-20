@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { preparePreviews } from '../utils/galleryPreviews'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import pb from '../utils/pocketbase'
@@ -13,6 +14,22 @@ const AdminDashboard = () => {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const { token: fileToken, error: fileTokenError } = useAdminFileToken()
+  const latestToken = useRef(fileToken)
+  useEffect(() => { latestToken.current = fileToken }, [fileToken])
+  const [previewQueue, setPreviewQueue] = useState([])
+  const [progress, setProgress] = useState(null)
+  const currentJob = previewQueue[0]
+  useEffect(() => {
+    if (!currentJob) return
+    const controller = new AbortController()
+    setProgress(null)
+    preparePreviews(pb, currentJob, () => latestToken.current, controller.signal, setProgress)
+      .catch(() => setProgress({ failed: 1 }))
+      .finally(() => {
+        if (!controller.signal.aborted) setPreviewQueue(queue => queue.slice(1))
+      })
+    return () => controller.abort()
+  }, [currentJob])
   const { reviews, deleteReview, toggleReviewVisibility, isLoading: reviewsLoading } = useReviews({ admin: true })
   const {
     inquiries,
@@ -115,7 +132,7 @@ const AdminDashboard = () => {
       const gallery = await pb.collection('galleries').create(galleryData)
 
       if (galleryForm.images.length > 0) {
-        await uploadGalleryImages(gallery.id, galleryForm.images)
+        if (!await uploadGalleryImages(gallery, galleryForm.images)) return
       }
 
       setGalleryForm({ name: '', slug: '', type: 'portrait', isVisible: false, images: [] })
@@ -134,48 +151,52 @@ const AdminDashboard = () => {
     }
   }
 
-  const uploadGalleryImages = async (galleryId, images) => {
-    if (images.length === 0) return
+  const uploadGalleryImages = async (gallery, images) => {
 
     const total = images.length
     let done = 0
     setUploadProgress({ done: 0, total })
 
     const CONCURRENCY = 10
-    const MAX_RETRIES = 2
     const queue = [...images]
     const failed = []
+    const uploaded = []
 
     const uploadOne = async (image) => {
-      let succeeded = false
-      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-        try {
-          const formData = new FormData()
-          formData.append('image', image)
-          formData.append('gallery', galleryId)
-          formData.append('isVisible', 'false')
-          await pb.collection('pictures').create(formData)
-          succeeded = true
-          break
-        } catch (err) {
-          if (attempt < MAX_RETRIES) {
-            await new Promise(r => setTimeout(r, 500))
-          }
-        }
+      try {
+        const formData = new FormData()
+        formData.append('image', image)
+        formData.append('gallery', gallery.id)
+        formData.append('isVisible', 'false')
+        uploaded.push(await pb.collection('pictures').create(formData))
+      } catch (error) {
+        const fields = Object.entries(error.response?.data || {})
+          .map(([field, detail]) => [field, detail?.code, detail?.message].filter(Boolean).join(': '))
+        const reason = fields.join('; ') || error.response?.message || error.message
+        failed.push({ image, reason: [error.status, reason].filter(Boolean).join(' — ') })
       }
-      if (!succeeded) failed.push(image.name)
       done++
       setUploadProgress({ done, total })
     }
 
-    while (queue.length > 0) {
-      const batch = queue.splice(0, CONCURRENCY)
-      await Promise.all(batch.map(uploadOne))
+    const worker = async () => {
+      while (queue.length) await uploadOne(queue.shift())
     }
+    await Promise.all(Array.from({ length: Math.min(total, CONCURRENCY) }, worker))
+    if (uploaded.length) setPreviewQueue(jobs => [...jobs, uploaded])
 
     if (failed.length > 0) {
-      alert(`Uploaded ${done - failed.length} / ${total} photos. ${failed.length} failed: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? '...' : ''}`)
+      // The gallery already exists. Retry only failed files in edit mode.
+      setEditingGallery(gallery)
+      setGalleryForm(prev => ({ ...prev, images: failed.map(item => item.image) }))
+      setUploadProgress(null)
+      loadGalleries()
+      const summary = t('admin.galleries.uploadFailed', { uploaded: total - failed.length, total })
+      const details = failed.slice(0, 5).map(({ image, reason }) => image.name + ': ' + reason)
+      alert([summary, ...details].join('\n'))
+      return false
     }
+    return true
   }
 
   const handleImageSelect = (e) => {
@@ -234,7 +255,7 @@ const AdminDashboard = () => {
       await pb.collection('galleries').update(editingGallery.id, updateData)
 
       if (galleryForm.images.length > 0) {
-        await uploadGalleryImages(editingGallery.id, galleryForm.images)
+        if (!await uploadGalleryImages(editingGallery, galleryForm.images)) return
       }
 
       // Reload galleries
@@ -802,6 +823,10 @@ const AdminDashboard = () => {
               </button>
             </div>
 
+            {progress && <p className="text-sm text-brand-muted mb-4">
+              {progress.total && t('admin.galleries.previewProgress', progress)}
+              {progress.failed > 0 && t('admin.galleries.previewError')}
+            </p>}
             {showCreateGallery && (
               <div className="bg-brand-dark p-6 rounded-lg mb-6">
                 <h3 className="font-heading text-lg text-brand-warm mb-4">
@@ -1032,6 +1057,11 @@ const AdminDashboard = () => {
                           <p className="text-brand-muted text-sm py-2">{t('admin.galleries.noPhotos') || 'No photos in this gallery'}</p>
                         ) : (
                           <div>
+                            <button type="button" disabled={!!currentJob || galleryFormLoading}
+                              onClick={() => setPreviewQueue(jobs => [...jobs, galleryPictures])}
+                              className="text-sm text-brand-bronze mb-3 disabled:opacity-50">
+                              {t('admin.galleries.preparePreviews')}
+                            </button>
                             {/* Helper row */}
                             <div className="flex items-center justify-between mb-3">
                               <p className="text-brand-muted text-xs">
@@ -1077,6 +1107,7 @@ const AdminDashboard = () => {
                                     className="relative group select-none rounded overflow-hidden"
                                   >
                                     <img
+                                      loading="lazy" decoding="async"
                                       src={pb.files.getURL(picture, picture.image, { thumb: '200x200', token: fileToken })}
                                       referrerPolicy="no-referrer"
                                       alt=""

@@ -1,3 +1,4 @@
+import { previewUrl, gridPreview } from '../utils/galleryPreviews'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -440,7 +441,7 @@ const GalleryPage = () => {
                         onClick={() => setLightboxIndex(globalIndex)}>
                         <img
                           referrerPolicy="no-referrer"
-                          src={fileToken ? pb.files.getURL(picture, picture.image, { thumb: '0x800', token: fileToken }) : undefined}
+                          {...(fileToken ? gridPreview(pb, picture, fileToken) : {})}
                           alt={`Gallery image ${globalIndex + 1}`}
                           className="w-full h-auto block transition-opacity duration-300 hover:opacity-90"
                           loading="lazy"
@@ -475,7 +476,7 @@ const GalleryPage = () => {
                   >
                     <img
                       referrerPolicy="no-referrer"
-                          src={fileToken ? pb.files.getURL(picture, picture.image, { thumb: '0x800', token: fileToken }) : undefined}
+                          {...(fileToken ? gridPreview(pb, picture, fileToken) : {})}
                       alt={`Gallery image ${index + 1}`}
                       className="w-full aspect-square object-cover block transition-opacity duration-300 hover:opacity-90"
                       loading="lazy"
@@ -540,7 +541,7 @@ const GalleryPage = () => {
 
               <img
                 referrerPolicy="no-referrer"
-                          src={fileToken ? pb.files.getURL(visiblePictures[lightboxIndex], visiblePictures[lightboxIndex].image, { token: fileToken }) : undefined}
+                          src={fileToken ? previewUrl(pb, visiblePictures[lightboxIndex], '2048x0', fileToken) : undefined}
                 alt={`Gallery image ${lightboxIndex + 1}`}
                 className="max-h-[85vh] max-w-[85vw] object-contain"
                 onClick={(e) => e.stopPropagation()}

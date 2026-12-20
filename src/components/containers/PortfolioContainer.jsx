@@ -7,7 +7,7 @@ const PORTFOLIO_TYPES = ['portrait', 'event', 'commercial', 'video']
 
 const PortfolioContainer = () => {
   const { t, i18n } = useTranslation()
-  const { galleries, loading, error } = useVisibleGalleries()
+  const { galleries, loading, error } = useVisibleGalleries(false)
   const [selectedCategory, setSelectedCategory] = useState('all')
 
   const portfolioGalleries = galleries.filter(g => PORTFOLIO_TYPES.includes(g.type))
